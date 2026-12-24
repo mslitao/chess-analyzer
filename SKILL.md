@@ -2,6 +2,7 @@
 name: chess-analyzer
 description: Install and use Chess Analyzer, an app that photographs handwritten chess scoresheets, recognizes the moves with a vision model, and produces a Stockfish game review with kid-friendly coaching. Use when a user wants to scan or transcribe a paper scoresheet from a scholastic or club tournament, review a young player's game, set up scoresheet OCR, or asks how to install or run the chess-analyzer app (as a Muse space, with Docker, or with Bun).
 license: MIT
+category: sports
 ---
 
 # Chess Analyzer
