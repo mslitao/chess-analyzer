@@ -6,18 +6,22 @@ import * as schema from "./schema";
 
 const resultSchema = z.enum(["1-0", "0-1", "1/2-1/2", "*"]);
 
+// The tracked player and the confirming owner are deployment configuration,
+// not logic: the standalone build rewrites these two lines to read the
+// PLAYER_NAME / OWNER_NAME environment variables (see standalone/build.ts),
+// and the client learns the player name from getWorkspace. Space action
+// code may not read the process global, so the space deployment keeps the
+// literal defaults below.
+const PLAYER_NAME = "Alex";
+const OWNER_NAME = "owner";
+const PLAYER_NAME_PATTERN = new RegExp(PLAYER_NAME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+
 // Every recognition knob lives here. Values that used to be independent magic
 // numbers scattered across client and server (timeouts, claim/stale windows,
 // retry counts, thresholds) are now derived from each other or from the
 // actual photo, so they cannot drift apart: e.g. the worker-stale window is
 // computed from the worst-case attempt budget instead of guessed separately.
 // The client mirrors only maxPages (separate bundle); keep the two in sync.
-// The player whose games this deployment tracks. Coaching, accuracy, and
-// retry features focus on this player's side when the name appears in a
-// game. Change it to your own player's name.
-const PLAYER_NAME = "Alex";
-const PLAYER_NAME_PATTERN = new RegExp(PLAYER_NAME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-
 const OCR_CONFIG = {
   maxPages: 6,
   // Confidence policy: a reading at/above exactConfidence is adopted as-is;
@@ -730,7 +734,13 @@ function classifyAnalysisFailure(error: unknown): AnalysisFailure {
   if (/invalid fen|illegal move|棋谱|长度不一致|cannot find module|module not found|enoent|stockfish.*(?:missing|not found)|engine.*(?:missing|not found)/i.test(message)) {
     return { kind: "deterministic", userMessage: /fen|move|棋谱|长度/i.test(message) ? "棋谱数据无法交给引擎分析，请返回校对页检查走法。" : "服务器缺少 Stockfish 引擎，无法继续分析。" };
   }
-  if (/timeout|timed out|deadline|sigterm|sigkill|killed|terminated|worker.*(?:exit|closed)|unexpected exit|connection closed|out of memory|oom|did not start|network|fetch failed|temporar/i.test(normalized)) {
+  // Standalone deployments bring their own model key: a missing/invalid
+  // key or unknown model will not fix itself, so fail fast and say where
+  // to look. (The space runtime's inference errors never match these.)
+  if (/no ai provider is configured|request failed \((?:400|401|403|404)\)/i.test(message)) {
+    return { kind: "deterministic", userMessage: "AI 模型配置有问题（provider、API key 或模型名），请检查服务器环境变量后重试。 / AI provider configuration problem: check AI_PROVIDER, AI_API_KEY, and AI_MODEL on the server." };
+  }
+  if (/timeout|timed out|deadline|sigterm|sigkill|killed|terminated|worker.*(?:exit|closed)|unexpected exit|connection closed|out of memory|oom|did not start|network|fetch failed|temporar|request failed \((?:408|409|425|429|5\d\d)\)/i.test(normalized)) {
     return { kind: "transient", userMessage: "后台分析进程暂时中断。" };
   }
   return { kind: "deterministic", userMessage: "分析遇到无法自动恢复的错误，请检查棋谱后手动重试。" };
@@ -957,7 +967,7 @@ async function completeAnalysis(ctx: Ctx, gameId: number, depth: number, plies: 
     coaching: z.array(coachingShape).max(4), positives: z.array(positiveShape).max(2),
   });
   const writeup = await ctx.inference.complete(
-    `Write a concise bilingual chess review using only the supplied Stockfish 17.1 depth ${depth} evidence. ${target} ${resultRule}\n\nThe main goal is to help the tracked player learn from missed chances and mistakes, especially in a draw or loss. For each coaching item, explain why the supplied better_move and best_line improve on actual_move, name what the opponent is threatening in that position (threat_zh/threat_en: what happens if the player does nothing, and what remains after the better move), name the tactical motif in a few words (motif_zh/motif_en, e.g. fork, pin, back rank, hanging piece, missed checkmate, endgame technique), then give one concrete thinking habit a child can use next time. Never introduce a move, variation, score, result, or tactic that is not in the supplied records. Do not translate or rewrite chess notation. Do not call best_uci from a post-move position a recommendation: every better_move below was calculated from the position before the actual move. Keep the tone direct, specific, and encouraging rather than vague or blaming. Return one coaching entry for every supplied mistake record, using its exact ply_index. Positive notes may only use supplied positive records. If there are no mistake records, say the engine found no clear evaluation drop above 0.35 pawns rather than inventing one.\n\nGame: ${game.whiteName} vs ${game.blackName}\nMistake records: ${JSON.stringify(mistakes)}\nPositive records: ${JSON.stringify(positives)}`,
+    `Write a concise bilingual chess review using only the supplied Stockfish 17.1 depth ${depth} evidence. ${target} ${resultRule}\n\nThe main goal is to help ${PLAYER_NAME} learn from missed chances and mistakes, especially in a draw or loss. For each coaching item, explain why the supplied better_move and best_line improve on actual_move, name what the opponent is threatening in that position (threat_zh/threat_en: what happens if ${PLAYER_NAME} does nothing, and what remains after the better move), name the tactical motif in a few words (motif_zh/motif_en, e.g. fork, pin, back rank, hanging piece, missed checkmate, endgame technique), then give one concrete thinking habit a child can use next time. Never introduce a move, variation, score, result, or tactic that is not in the supplied records. Do not translate or rewrite chess notation. Do not call best_uci from a post-move position a recommendation: every better_move below was calculated from the position before the actual move. Keep the tone direct, specific, and encouraging rather than vague or blaming. Return one coaching entry for every supplied mistake record, using its exact ply_index. Positive notes may only use supplied positive records. If there are no mistake records, say the engine found no clear evaluation drop above 0.35 pawns rather than inventing one.\n\nGame: ${game.whiteName} vs ${game.blackName}\nMistake records: ${JSON.stringify(mistakes)}\nPositive records: ${JSON.stringify(positives)}`,
     { schema: writeupSchema, timeout_secs: 75 },
   );
   const coachingByPly = new Map(writeup.coaching.map((item) => [item.ply_index, item]));
@@ -1013,7 +1023,7 @@ export const Actions = {
   getWorkspace: defineAction({
     description: "Load the workspace: the selected or most recent game, the latest upload session, recent games, and groups. Also heals stuck uploads and interrupted analyses.",
     request: z.object({ game_id: z.number().int().positive().optional() }),
-    response: z.object({ game: gameShape.nullable(), upload: uploadShape.nullable(), recent: z.array(recentGameShape), groups: z.array(groupShape) }),
+    response: z.object({ game: gameShape.nullable(), upload: uploadShape.nullable(), recent: z.array(recentGameShape), groups: z.array(groupShape), player_name: z.string() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       // A read also acts as the durable watchdog. If a worker disappeared,
@@ -1045,6 +1055,7 @@ export const Actions = {
         upload: upload && (upload.status === "uploading" || upload.status === "processing" || Date.now() - upload.updatedAt.getTime() < OCR_CONFIG.uploadVisibilityMs) ? { id: upload.id, status: upload.status as "uploading" | "processing" | "complete" | "failed", uploaded_count: upload.uploadedCount, expected_images: upload.expectedImages, game_id: upload.gameId, error: upload.error, updated_at: upload.updatedAt.toISOString() } : null,
         recent,
         groups,
+        player_name: PLAYER_NAME,
       };
     },
   }),
@@ -1555,7 +1566,7 @@ export const Actions = {
       board_label: z.string().trim().max(40).default(""),
       group_name: z.string().trim().max(60).default(""),
       moves: z.array(z.string().trim().min(1).max(20)).min(1).max(400),
-      confirmed_by: z.string().trim().min(1).max(60).default("owner"),
+      confirmed_by: z.string().trim().min(1).max(60).default(OWNER_NAME),
     }),
     response: z.object({ ok: z.boolean(), game_id: z.number().optional(), group_id: z.number().nullable().optional(), created: z.boolean().optional(), total_moves: z.number().optional(), error: z.string().optional() }),
     async handler(ctx, args) {
@@ -1676,7 +1687,7 @@ export const Actions = {
 
   confirmGame: defineAction({
     description: "Confirm a reviewed scoresheet so it becomes eligible for Stockfish analysis and export.",
-    request: z.object({ game_id: z.number().int().positive(), confirmed_by: z.string().trim().min(1).max(60).default("owner") }),
+    request: z.object({ game_id: z.number().int().positive(), confirmed_by: z.string().trim().min(1).max(60).default(OWNER_NAME) }),
     response: z.object({ ok: z.boolean(), error: z.string().optional() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -1827,7 +1838,7 @@ export const Actions = {
               ctx.executePrivileged(privileged.analyzePositions, { fens: batch.map((move) => move.fenAfter), depth: 12 }),
               ctx.executePrivileged(privileged.analyzePositions, { fens: beforeFens, depth: 12 }),
             ]);
-            if (afterEngine.plies.length !== batch.length || beforeEngine.plies.length !== batch.length) throw new Error("engine result length mismatch");
+            if (afterEngine!.plies.length !== batch.length || beforeEngine!.plies.length !== batch.length) throw new Error("engine result length mismatch");
           } catch (error) {
             afterEngine = null;
             beforeEngine = null;
@@ -1836,7 +1847,7 @@ export const Actions = {
             if (!decision.retry) return { ok: false, done: false, progress: Math.min(92, Math.round((partial.length / moves.length) * 92)), error: decision.message };
           }
         }
-        partial = [...partial, ...afterEngine.plies.map((after, index) => {
+        partial = [...partial, ...afterEngine!.plies.map((after, index) => {
           const before = beforeEngine!.plies[index]!;
           const absoluteIndex = start + index;
           const beforeFen = absoluteIndex === 0 ? new Chess().fen() : moves[absoluteIndex - 1]!.fenAfter;
@@ -2006,7 +2017,7 @@ export const Actions = {
       };
       return {
         ok: true,
-        filename: `chess-backup-${new Date().toISOString().slice(0, 10)}.zip`,
+        filename: `${PLAYER_NAME.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player"}-chess-backup-${new Date().toISOString().slice(0, 10)}.zip`,
         manifest_text: JSON.stringify(archive, null, 2),
         images: imageFiles.map(({ url, filename }) => ({ url, filename })),
       };

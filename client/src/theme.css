@@ -701,7 +701,7 @@ input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px r
 }
 
 
-/* One-page tournament recap export. */
+/* A complete one-page tournament recap for the tracked player's event games. */
 .featured-event { width: 100%; margin: 0 0 14px; padding: 16px; border: 1px solid rgba(139,240,181,.38); border-radius: 12px; background: #0f1d1a; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; }
 .featured-event > span { min-width: 0; display: grid; gap: 4px; }
 .featured-event small { color: var(--green); font-size: 10px; font-weight: 760; }

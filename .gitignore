@@ -3,11 +3,15 @@ node_modules/
 client/dist/
 client/dist-cvm/
 server/dist/
+standalone/dist/
 .space-build/
+data/
 app.db
 app.db-shm
 app.db-wal
 blobs/
 audits/
+.env
 *.log
 .DS_Store
+*.tsbuildinfo

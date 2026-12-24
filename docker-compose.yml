@@ -1,0 +1,27 @@
+# Chess Analyzer — one-command standalone deployment.
+#
+#   cp .env.example .env   # set PLAYER_NAME and your AI provider key
+#   docker compose up -d --build
+#   open http://localhost:3000
+services:
+  chess-analyzer:
+    build: .
+    container_name: chess-analyzer
+    restart: unless-stopped
+    # Bound to localhost only: this app has no login of its own. Put it
+    # behind your own authenticated reverse proxy before exposing it.
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATA_DIR: /data
+    volumes:
+      # SQLite database + scoresheet photos survive rebuilds and upgrades.
+      - chess-analyzer-data:/data
+
+volumes:
+  chess-analyzer-data:
