@@ -1,0 +1,2 @@
+-- Intentionally empty. The original deployment used this slot for a
+-- one-off data correction; fresh installs need no change here.

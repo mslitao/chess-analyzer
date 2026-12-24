@@ -1,0 +1,13 @@
+node_modules/
+.bun-cache/
+client/dist/
+client/dist-cvm/
+server/dist/
+.space-build/
+app.db
+app.db-shm
+app.db-wal
+blobs/
+audits/
+*.log
+.DS_Store

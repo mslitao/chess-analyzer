@@ -1,0 +1,205 @@
+/*
+ * Chessboard visual system.
+ *
+ * Board geometry, square colors, coordinates and the complete piece family live
+ * here so page-level layout changes cannot accidentally alter the chess set.
+ */
+.board-shell {
+  position: relative;
+  width: min(100%, 720px);
+  margin: 0 auto;
+  padding: 10px;
+  border: 1px solid #344258;
+  border-radius: 14px;
+  background: #111927;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .34);
+  contain: layout paint;
+}
+
+.board-toolbar {
+  min-height: 38px;
+  padding: 0 2px 9px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.board-toolbar > span {
+  color: #b7c2d1;
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.flip-button {
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #46556d;
+  border-radius: 8px;
+  background: #1a2535;
+  color: #dce5ef;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.flip-button span {
+  color: var(--green);
+  font-size: 17px;
+  line-height: 1;
+}
+
+.chessboard {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  overflow: hidden;
+  border: 3px solid #9ca79d;
+  border-radius: 6px;
+  background: #9ca79d;
+  box-shadow: 0 0 0 1px #101711, 0 10px 24px rgba(0, 0, 0, .3);
+}
+
+.board-square {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  display: grid;
+  place-content: center;
+  isolation: isolate;
+  box-shadow: inset 0 0 0 .5px rgba(18, 26, 21, .22);
+}
+
+.board-square--light { background: #e7e5d8; }
+.board-square--dark { background: #66816d; }
+
+.board-square--last-move::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 2px;
+  border: 3px solid #f6cf55;
+  border-radius: 3px;
+  background: rgba(255, 220, 93, .2);
+  box-shadow: inset 0 0 0 1px rgba(73, 52, 0, .45);
+  pointer-events: none;
+}
+
+/* One owned vector family for every piece. Avoid system Unicode glyphs: their
+   pawn and back-rank designs vary by OS and can look like different sets. */
+.board-piece {
+  position: relative;
+  z-index: 2;
+  width: 92%;
+  height: 92%;
+  display: grid;
+  place-items: center;
+  transform: translateY(-1px);
+  user-select: none;
+  filter: drop-shadow(0 1.5px 1px rgba(0, 0, 0, .34));
+}
+
+.board-piece svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.board-piece .piece-shape {
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.board-piece--white .piece-shape {
+  fill: #f7f3e7;
+  stroke: #263128;
+}
+
+.board-piece--black .piece-shape {
+  fill: #152019;
+  stroke: #080d0a;
+}
+
+.board-piece .piece-detail {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+}
+
+.board-piece .piece-detail-fill { fill: currentColor; stroke: none; }
+.board-piece--white { color: #38423a; }
+.board-piece--black { color: #d4ddd1; }
+.board-piece--pawn { width: 86%; height: 86%; }
+
+.board-file-label,
+.board-rank-label {
+  position: absolute;
+  z-index: 3;
+  font: 850 10px/1 "IBM Plex Mono", ui-monospace, monospace;
+  color: #334239;
+  text-shadow: 0 1px rgba(255,255,255,.35);
+}
+
+.board-file-label { right: 3px; bottom: 2px; }
+.board-rank-label { left: 3px; top: 3px; }
+.board-square--dark .board-file-label,
+.board-square--dark .board-rank-label {
+  color: #f1f3ea;
+  text-shadow: 0 1px 1px rgba(0,0,0,.65);
+}
+
+@media (max-width: 719px) {
+  .board-shell {
+    width: 100%;
+    max-width: none;
+    padding: 5px;
+    border-radius: 10px;
+  }
+
+  .board-toolbar {
+    min-height: 29px;
+    padding: 0 0 5px 2px;
+    gap: 5px;
+  }
+
+  .board-toolbar > span {
+    overflow: hidden;
+    font-size: 9px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .flip-button {
+    height: 27px;
+    min-width: 52px;
+    padding: 0 6px;
+    border-radius: 7px;
+    gap: 3px;
+    font-size: 10px;
+  }
+
+  .flip-button span { font-size: 14px; }
+  .chessboard { border-width: 2px; border-radius: 4px; }
+  .board-square--last-move::after { inset: 1px; border-width: 2px; }
+  .board-piece { font-size: clamp(18px, 6vw, 29px); }
+  .board-file-label, .board-rank-label { font-size: 7px; }
+  .board-file-label { right: 2px; bottom: 1px; }
+  .board-rank-label { left: 2px; top: 2px; }
+}
+
+@media (max-width: 350px) {
+  .board-toolbar > span { display: none; }
+  .board-toolbar { justify-content: flex-end; }
+  .board-piece { font-size: clamp(17px, 5.7vw, 22px); }
+}

@@ -1,0 +1,7 @@
+{
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "chess analyzer",
+  "runtime": "typescript",
+  "slug": "chess-analyzer"
+}
